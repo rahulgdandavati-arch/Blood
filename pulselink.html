@@ -1,0 +1,2030 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseLink — Community Blood Donor Registry &amp; Live Tracking</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active {
+      background-color: #fef2f2;
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+    }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      70% { transform: scale(1.35); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .animate-pulse-ring {
+      animation: pulse-ring 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- Top Navigation -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 shrink-0 whitespace-nowrap">
+        <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="droplet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-tight">PulseLink</h1>
+          <p class="text-[11px] text-slate-500 hidden xl:block leading-tight">Blood Registry &amp; Live Tracking</p>
+        </div>
+      </div>
+
+      <!-- Desktop Navigation Tabs -->
+      <nav class="hidden lg:flex items-center gap-1" aria-label="Main navigation">
+        <button data-tab="emergency" class="nav-tab whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium border border-transparent text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i data-lucide="siren" class="w-4 h-4 shrink-0"></i>
+          <span>Emergency Feed</span>
+          <span id="nav-emergency-count" class="px-1.5 py-0.5 text-[11px] rounded-full bg-rose-100 text-rose-700 font-semibold">3</span>
+        </button>
+        <button data-tab="donors" class="nav-tab whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium border border-transparent text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+          <span>Donor Registry</span>
+        </button>
+        <button data-tab="livemap" class="nav-tab whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium border border-transparent text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i data-lucide="map-pin" class="w-4 h-4 shrink-0"></i>
+          <span>Live Map</span>
+        </button>
+        <button data-tab="profile" class="nav-tab whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium border border-transparent text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-4 h-4 shrink-0"></i>
+          <span>Profile &amp; Recovery</span>
+        </button>
+        <button data-tab="rewards" class="nav-tab whitespace-nowrap shrink-0 px-2.5 py-1.5 rounded-lg text-xs xl:text-sm font-medium border border-transparent text-slate-600 hover:bg-slate-100 transition flex items-center gap-1.5">
+          <i data-lucide="gift" class="w-4 h-4 shrink-0"></i>
+          <span>Tokens &amp; Checkups</span>
+        </button>
+      </nav>
+
+      <!-- Token Pill, Auth & Action -->
+      <div class="flex items-center gap-2 shrink-0 whitespace-nowrap">
+        <button id="header-token-btn" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-semibold hover:bg-amber-100 transition" title="View Token Rewards">
+          <i data-lucide="coins" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span id="header-token-balance">150</span>
+          <span class="hidden xl:inline">Tokens</span>
+        </button>
+        <button id="open-request-modal-btn" class="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4 shrink-0"></i>
+          <span class="hidden sm:inline">Post Request</span>
+          <span class="sm:hidden">SOS</span>
+        </button>
+        <button id="header-auth-btn" class="px-2.5 py-1.5 sm:py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition flex items-center gap-1.5" title="Switch Account or Sign Out">
+          <i data-lucide="log-out" class="w-3.5 h-3.5 shrink-0"></i>
+          <span class="hidden sm:inline" id="header-auth-label">Account</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile & Tablet Navigation Bar -->
+    <div class="lg:hidden border-t border-slate-100 px-2 py-1.5 flex items-center justify-around gap-1 bg-white">
+      <button data-tab="emergency" class="nav-tab flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-600 flex flex-col items-center gap-0.5">
+        <i data-lucide="siren" class="w-4 h-4"></i>
+        <span>SOS Feed</span>
+      </button>
+      <button data-tab="donors" class="nav-tab flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-600 flex flex-col items-center gap-0.5">
+        <i data-lucide="users" class="w-4 h-4"></i>
+        <span>Donors</span>
+      </button>
+      <button data-tab="livemap" class="nav-tab flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-600 flex flex-col items-center gap-0.5">
+        <i data-lucide="map-pin" class="w-4 h-4"></i>
+        <span>Live Map</span>
+      </button>
+      <button data-tab="profile" class="nav-tab flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-600 flex flex-col items-center gap-0.5">
+        <i data-lucide="shield-check" class="w-4 h-4"></i>
+        <span>Recovery</span>
+      </button>
+      <button data-tab="rewards" class="nav-tab flex-1 py-1.5 px-2 rounded-lg text-xs font-medium text-slate-600 flex flex-col items-center gap-0.5">
+        <i data-lucide="gift" class="w-4 h-4"></i>
+        <span>Rewards</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Donor Status & Demo Simulation Strip -->
+  <div class="bg-slate-900 text-white">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+      <div class="flex items-center gap-2.5 flex-wrap">
+        <span class="text-slate-400">Logged in as:</span>
+        <span id="banner-user-name" class="font-semibold text-white">Aarav Sharma (O+)</span>
+        <span id="status-banner-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Eligible to Donate
+        </span>
+        <span id="status-banner-date" class="text-slate-400 text-xs">Sim Date: 26 Nov 2026</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-slate-400 text-xs hidden sm:inline">Test Recovery Lock:</span>
+        <button id="sim-add-30-btn" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium transition">
+          +30 Days
+        </button>
+        <button id="sim-unlock-btn" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 text-xs font-medium transition">
+          Fast-Forward to Unlock
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- VIEW 1: EMERGENCY REQUESTS -->
+    <section id="view-emergency" class="view-section space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Hospital-Verified Emergency Requests</h2>
+          <p class="text-sm text-slate-600 mt-0.5">Requests are verified via hospital slip/PIN to prevent fraud and use tiered radius escalation (5 km &rarr; 15 km &rarr; 30 km).</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <select id="emergency-blood-filter" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-rose-500">
+            <option value="ALL">All Blood Groups</option>
+            <option value="O+">O+</option>
+            <option value="O-">O-</option>
+            <option value="A+">A+</option>
+            <option value="A-">A-</option>
+            <option value="B+">B+</option>
+            <option value="B-">B-</option>
+            <option value="AB+">AB+</option>
+            <option value="AB-">AB-</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Summary Stats -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Active SOS Requests</div>
+          <div id="stat-active-requests" class="text-2xl font-bold text-rose-600 mt-1">3</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Eligible Donors Nearby</div>
+          <div id="stat-eligible-donors" class="text-2xl font-bold text-emerald-600 mt-1">5</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Donors in Recovery Lock</div>
+          <div id="stat-locked-donors" class="text-2xl font-bold text-amber-600 mt-1">2</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs font-medium text-slate-500">Your Token Balance</div>
+          <div id="stat-my-tokens" class="text-2xl font-bold text-slate-900 mt-1">150</div>
+        </div>
+      </div>
+
+      <div id="emergency-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- VIEW 2: DONOR REGISTRY -->
+    <section id="view-donors" class="view-section hidden space-y-6">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">Privacy-First Community Donor Registry</h2>
+          <p class="text-sm text-slate-600 mt-0.5">Phone numbers stay masked until a donor consents. Donors in recovery are automatically hidden from active dispatch.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="donor-blood-filter" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700">
+            <option value="ALL">All Groups</option>
+            <option value="O+">O+</option>
+            <option value="O-">O-</option>
+            <option value="A+">A+</option>
+            <option value="A-">A-</option>
+            <option value="B+">B+</option>
+            <option value="B-">B-</option>
+            <option value="AB+">AB+</option>
+            <option value="AB-">AB-</option>
+          </select>
+          <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700 cursor-pointer">
+            <input id="show-locked-toggle" type="checkbox" class="rounded text-rose-600 focus:ring-rose-500" checked />
+            <span>Show Locked Donors</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="donor-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- VIEW 3: MY PROFILE, RECOVERY LOCK & POST-DONATION ROUTINE -->
+    <section id="view-profile" class="view-section hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Profile & Lock Card -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex items-center gap-3.5">
+              <div id="profile-blood-badge" class="w-14 h-14 rounded-2xl bg-rose-100 text-rose-700 font-extrabold text-xl flex items-center justify-center border border-rose-200">
+                O+
+              </div>
+              <div>
+                <h2 id="profile-user-name" class="text-xl font-bold text-slate-900">Aarav Sharma</h2>
+                <p id="profile-user-meta" class="text-sm text-slate-500">Bangalore Technological Institute, Bengaluru &bull; Verified Voluntary Donor</p>
+              </div>
+            </div>
+            <div id="profile-lock-badge"></div>
+          </div>
+
+          <!-- Recovery Lock Progress Panel -->
+          <div id="recovery-lock-panel" class="rounded-xl p-4 sm:p-5 border"></div>
+
+          <!-- Log Donation Action -->
+          <div class="border-t border-slate-100 pt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h3 class="text-sm font-bold text-slate-900">Log a Voluntary Blood Bank Donation</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Whole blood locks your profile for 90 days (+150 Tokens). Platelets lock for 14 days (+100 Tokens) &amp; unlocks your Recovery Routine.</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <select id="donation-type-select" class="px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-700">
+                <option value="whole">Whole Blood (90d Lock &bull; +150 Tokens)</option>
+                <option value="platelets">Platelets (14d Lock &bull; +100 Tokens)</option>
+              </select>
+              <button id="log-donation-btn" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold transition">
+                Donate Now
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Token & Impact Summary -->
+        <div class="bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-2xl p-6 flex flex-col justify-between space-y-6 shadow-sm">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">LifeToken Wallet</span>
+              <i data-lucide="award" class="w-5 h-5 text-amber-400"></i>
+            </div>
+            <div class="mt-3 flex items-baseline gap-2">
+              <span id="profile-token-balance" class="text-4xl font-extrabold text-amber-400">150</span>
+              <span class="text-sm text-slate-300">Tokens</span>
+            </div>
+            <p class="text-xs text-slate-300 mt-2">Redeem tokens for free diagnostic blood panels, preventive health checkups, and partner pharmacy offers.</p>
+          </div>
+
+          <div class="space-y-2.5 border-t border-slate-700 pt-4 text-sm">
+            <div class="flex justify-between">
+              <span class="text-slate-400">Total Donations</span>
+              <span id="profile-total-donations" class="font-semibold">1</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-400">Lives Impacted (est.)</span>
+              <span id="profile-lives-impacted" class="font-semibold text-emerald-400">3</span>
+            </div>
+          </div>
+
+          <button id="goto-rewards-btn" class="w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-sm transition">
+            Redeem Free Checkups &amp; Offers
+          </button>
+        </div>
+      </div>
+
+      <!-- POST-DONATION BLOOD RECOVERY ROUTINE (SLEEP, HYDRATION, DIET PLAN & CHECKLIST) -->
+      <div id="recovery-routine-section" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i data-lucide="heart-handshake" class="w-4 h-4"></i>
+              </span>
+              <h3 class="text-lg font-bold text-slate-900">Post-Donation Blood Recovery Routine</h3>
+              <span id="routine-status-tag" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">Ready Guide</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-1">Personalized sleep schedule, hydration target, and iron-rich meal plan to restore plasma volume (24–48h) and red blood cells.</p>
+          </div>
+          <div class="flex items-center gap-3 bg-emerald-50 border border-emerald-200 px-3.5 py-2 rounded-xl shrink-0">
+            <span class="text-xs font-semibold text-emerald-900">Daily Recovery Score:</span>
+            <span id="recovery-score-pct" class="text-base font-extrabold text-emerald-700">0%</span>
+          </div>
+        </div>
+
+        <!-- Sleep & Hydration Interactive Trackers -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Sleep Tracker -->
+          <div class="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 font-bold text-sm text-indigo-950">
+                <i data-lucide="moon" class="w-4 h-4 text-indigo-600"></i>
+                Sleep &amp; Rest Schedule
+              </div>
+              <span class="text-xs font-bold text-indigo-700">Target: 7–9 hrs</span>
+            </div>
+            <p class="text-xs text-indigo-900/80 leading-relaxed">
+              Rest <strong>15–20 mins</strong> right after donating, avoid heavy lifting or gym workouts for <strong>24–48 hours</strong>, and aim for <strong>8 hours of sleep</strong> tonight to aid cell regeneration.
+            </p>
+            <div class="flex items-center justify-between gap-3 pt-1">
+              <label for="sleep-hours-input" class="text-xs font-semibold text-indigo-950">Sleep logged tonight:</label>
+              <div class="flex items-center gap-2">
+                <input id="sleep-hours-input" type="range" min="0" max="12" step="0.5" value="7.5" class="w-28 accent-indigo-600" />
+                <span id="sleep-hours-val" class="text-xs font-bold text-indigo-800 w-12 text-right">7.5 hrs</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Hydration Tracker -->
+          <div class="p-4 rounded-xl bg-sky-50/60 border border-sky-200 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 font-bold text-sm text-sky-950">
+                <i data-lucide="cup-soda" class="w-4 h-4 text-sky-600"></i>
+                Hydration Replenishment
+              </div>
+              <span id="hydration-count-label" class="text-xs font-bold text-sky-700">2 / 8 glasses</span>
+            </div>
+            <p class="text-xs text-sky-900/80 leading-relaxed">
+              Drink <strong>3 glasses in the first 3 hours</strong> and at least <strong>4–6 extra glasses</strong> of water or electrolyte fluids over 24 hours. Avoid alcohol for 24–48 hours.
+            </p>
+            <div class="flex items-center gap-2 pt-1">
+              <div class="flex-1 bg-sky-200/70 rounded-full h-2.5 overflow-hidden">
+                <div id="hydration-progress-bar" class="bg-sky-600 h-2.5 rounded-full transition-all" style="width: 25%"></div>
+              </div>
+              <button id="add-water-btn" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition shrink-0">
+                +1 Glass
+              </button>
+              <button id="reset-water-btn" class="px-2 py-1 rounded-lg border border-sky-300 text-sky-800 hover:bg-sky-100 text-xs font-medium transition shrink-0">
+                Reset
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Part Iron & Vitamin C Diet Plan -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="utensils" class="w-4 h-4 text-rose-600"></i>
+              Iron &amp; Vitamin C Recovery Diet Plan
+            </h4>
+            <span class="text-[11px] text-slate-500">Pair iron foods with Vitamin C; avoid tea/coffee during meals</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200 space-y-1.5">
+              <div class="text-xs font-bold text-amber-900">1. Morning (8:00 AM)</div>
+              <p class="text-xs text-slate-700 leading-relaxed">Iron-fortified cereal or poha with fresh lemon juice (Vitamin C), soaked raisins, or boiled eggs.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-emerald-50/50 border border-emerald-200 space-y-1.5">
+              <div class="text-xs font-bold text-emerald-900">2. Lunch (1:00 PM)</div>
+              <p class="text-xs text-slate-700 leading-relaxed">Spinach (palak), lentils (dal), chickpeas or lean poultry/fish paired with citrus salad or amla.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-rose-50/50 border border-rose-200 space-y-1.5">
+              <div class="text-xs font-bold text-rose-900">3. Evening (5:00 PM)</div>
+              <p class="text-xs text-slate-700 leading-relaxed">Roasted chana, dates, almonds, or fresh orange/pomegranate juice for quick energy.</p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-purple-50/50 border border-purple-200 space-y-1.5">
+              <div class="text-xs font-bold text-purple-900">4. Dinner (8:00 PM)</div>
+              <p class="text-xs text-slate-700 leading-relaxed">Dark leafy greens, whole grains, and protein-rich legumes. Avoid tea/coffee within 1 hour of meal.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Recovery Checklist -->
+        <div class="space-y-2.5">
+          <h4 class="text-sm font-bold text-slate-900">Today's Recovery Checklist</h4>
+          <div id="recovery-checklist-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+          <p class="text-[11px] text-slate-400 pt-1">
+            Guidance based on Red Cross &amp; NHS post-donation care standards. Contact a doctor if you feel persistent dizziness or arm swelling.
+          </p>
+        </div>
+      </div>
+
+      <!-- Donation History Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 class="font-bold text-slate-900">Donation &amp; Token Ledger</h3>
+          <span class="text-xs text-slate-500">Verified Hospital &amp; Blood Bank Records</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase">
+              <tr>
+                <th class="px-5 py-3">Date</th>
+                <th class="px-5 py-3">Location / Request</th>
+                <th class="px-5 py-3">Type</th>
+                <th class="px-5 py-3">Lock Period</th>
+                <th class="px-5 py-3 text-right">Tokens Earned</th>
+              </tr>
+            </thead>
+            <tbody id="donation-history-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: TOKEN REWARDS & FREE CHECKUPS -->
+    <section id="view-rewards" class="view-section hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900">LifeToken Rewards &amp; Free Health Checkups</h2>
+          <p class="text-sm text-slate-600 mt-0.5">Spend your earned donation tokens on free preventive lab checkups and community partner offers.</p>
+        </div>
+        <div class="flex items-center gap-2 bg-amber-50 border border-amber-200 px-4 py-2 rounded-xl">
+          <i data-lucide="coins" class="w-5 h-5 text-amber-600"></i>
+          <span class="text-sm font-medium text-amber-900">Available:</span>
+          <span id="rewards-token-balance" class="text-lg font-extrabold text-amber-700">150</span>
+          <span class="text-xs font-semibold text-amber-700">Tokens</span>
+        </div>
+      </div>
+
+      <!-- Category Filter -->
+      <div class="flex flex-wrap gap-2">
+        <button data-reward-filter="ALL" class="reward-filter-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-900 text-white">All Rewards</button>
+        <button data-reward-filter="checkup" class="reward-filter-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">Free Health Checkups</button>
+        <button data-reward-filter="offer" class="reward-filter-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50">Partner Offers &amp; Vouchers</button>
+      </div>
+
+      <div id="rewards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+
+      <!-- Redeemed Vouchers -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="ticket" class="w-5 h-5 text-rose-600"></i>
+            My Redeemed Checkup Passes &amp; Vouchers
+          </h3>
+          <span id="voucher-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 Active</span>
+        </div>
+        <div id="redeemed-vouchers-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: REAL-TIME LIVE DONOR & RECEIVER MAP + GOOGLE MAPS ROUTE -->
+    <section id="view-livemap" class="view-section hidden space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold text-slate-900 flex items-center gap-2">
+            Real-Time Donor &amp; Receiver Live Map
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+              Live GPS &amp; ETA
+            </span>
+          </h2>
+          <p class="text-sm text-slate-600 mt-0.5">Track live coordinates of both the donor and receiver with real-time distance, speed, and expected time to reach (ETA).</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="map-layer-toggle-btn" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="layers" class="w-4 h-4 text-indigo-600"></i>
+            <span id="map-layer-label">Satellite View</span>
+          </button>
+          <button id="map-locate-btn" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 transition">
+            <i data-lucide="crosshair" class="w-4 h-4 text-rose-600"></i>
+            Use My Live GPS
+          </button>
+          <button id="map-contrast-btn" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 transition" aria-pressed="false">
+            <i data-lucide="eye" class="w-4 h-4 text-slate-600"></i>
+            High-Contrast
+          </button>
+        </div>
+      </div>
+
+      <!-- Dual-Party Live Tracking Selector -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+        <div class="md:col-span-4">
+          <label for="track-donor-select" class="block text-xs font-semibold text-slate-600 mb-1">Donor (Moving Live)</label>
+          <select id="track-donor-select" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800"></select>
+        </div>
+        <div class="md:col-span-4">
+          <label for="track-receiver-select" class="block text-xs font-semibold text-slate-600 mb-1">Receiver / Hospital SOS (Moving Live)</label>
+          <select id="track-receiver-select" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm font-medium text-slate-800"></select>
+        </div>
+        <div class="md:col-span-4 flex items-center gap-2">
+          <button id="map-sim-dispatch-btn" class="flex-1 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 shadow-sm transition">
+            <i data-lucide="navigation" class="w-4 h-4"></i>
+            Track Both Live
+          </button>
+          <button id="stop-dispatch-btn" class="px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Dispatch Telemetry & ETA Bar -->
+      <div id="live-dispatch-bar" class="hidden bg-slate-900 text-white rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
+        <div class="flex items-start sm:items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-rose-600 flex items-center justify-center shrink-0">
+            <i data-lucide="route" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1">
+            <div id="dispatch-title" class="text-sm font-bold">Live Route: Donor &rarr; Receiver</div>
+            <div id="dispatch-subtitle" class="text-xs text-slate-300">Calculating live coordinates...</div>
+            <div id="dispatch-coords-row" class="text-[11px] font-mono text-slate-400"></div>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
+          <div class="px-3.5 py-2 rounded-xl bg-slate-800 border border-slate-700 text-center">
+            <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Expected Time to Reach</div>
+            <div id="dispatch-eta-badge" class="text-base font-extrabold text-emerald-400">-- min</div>
+          </div>
+          <a id="dispatch-gmaps-link" href="https://www.google.com/maps/dir/?api=1&destination=12.9135,77.6780" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2.5 rounded-xl bg-white text-slate-900 hover:bg-slate-100 text-xs font-bold flex items-center gap-1.5 transition">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            Open Route in Google Maps
+          </a>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        <!-- Map Container (Explicit pixel height per Leaflet rules) -->
+        <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div id="live-map" style="height: 460px; width: 100%;" role="region" aria-label="Interactive live blood donor and receiver map"></div>
+          <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-rose-600 inline-block"></span> Receiver / SOS</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span> Eligible Donor</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> Locked Donor</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-blue-600 inline-block"></span> You / Active Donor</span>
+            </div>
+            <span>Nav: Google Maps Turn-by-Turn</span>
+          </div>
+        </div>
+
+        <!-- Accessible Route & Pin Directory Panel -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-4">
+          <div class="space-y-3">
+            <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <i data-lucide="accessibility" class="w-4 h-4 text-blue-600"></i>
+              Accessible Hospital &amp; Route List
+            </h3>
+            <p class="text-xs text-slate-500">Select any emergency to track both donor &amp; receiver live with ETA or open in Google Maps.</p>
+            <div id="map-accessible-list" class="space-y-2.5 max-h-[370px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- LOGIN & SIGN-UP MODAL -->
+  <div id="auth-modal" class="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center">
+            <i data-lucide="droplet" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-900">PulseLink Account</h2>
+            <p class="text-xs text-slate-500">Sign in or register as a donor / receiver</p>
+          </div>
+        </div>
+        <button id="close-auth-modal-btn" class="hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100" title="Close">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Auth Tabs -->
+      <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100">
+        <button id="auth-tab-login" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition">Sign In</button>
+        <button id="auth-tab-register" type="button" class="py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">Create Account</button>
+      </div>
+
+      <div id="auth-error-banner" class="hidden px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700"></div>
+
+      <!-- Sign In Form -->
+      <form id="login-form" class="space-y-3.5">
+        <div>
+          <label for="login-email" class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+          <input id="login-email" type="email" value="aarav@pulselink.in" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+        </div>
+        <div>
+          <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input id="login-password" type="password" value="pulse123" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold shadow-sm transition">
+          Sign In to PulseLink
+        </button>
+        <div class="pt-2 border-t border-slate-100 space-y-2">
+          <p class="text-[11px] text-slate-500 text-center">Demo credentials: <code>aarav@pulselink.in</code> / <code>pulse123</code> or <code>priya@pulselink.in</code> / <code>pulse123</code></p>
+          <button id="quick-demo-login-btn" type="button" class="w-full py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition">
+            Quick Demo Login as Aarav Sharma (O+)
+          </button>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="hidden space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div class="col-span-2">
+            <label for="reg-name" class="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+            <input id="reg-name" type="text" placeholder="e.g., Meera Nair" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label for="reg-blood" class="block text-xs font-semibold text-slate-700 mb-1">Blood Group</label>
+            <select id="reg-blood" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+            </select>
+          </div>
+          <div>
+            <label for="reg-role" class="block text-xs font-semibold text-slate-700 mb-1">Role</label>
+            <select id="reg-role" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="Donor">Voluntary Donor</option>
+              <option value="Receiver">Patient / Receiver</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label for="reg-city" class="block text-xs font-semibold text-slate-700 mb-1">City / Area</label>
+          <input id="reg-city" type="text" placeholder="e.g., Indiranagar, Bengaluru" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label for="reg-email" class="block text-xs font-semibold text-slate-700 mb-1">Email Address</label>
+          <input id="reg-email" type="email" placeholder="you@example.com" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label for="reg-password" class="block text-xs font-semibold text-slate-700 mb-1">Password</label>
+          <input id="reg-password" type="password" minlength="4" placeholder="Create password" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition">
+          Create Account &amp; Sign In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Post Emergency Request Modal -->
+  <div id="request-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-slate-900">Post Hospital-Verified Emergency</h3>
+        <button id="close-request-modal-btn" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="new-request-form" class="space-y-3.5">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Blood Group Needed</label>
+            <select id="req-blood-group" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="O+">O+</option>
+              <option value="O-">O-</option>
+              <option value="A+">A+</option>
+              <option value="A-">A-</option>
+              <option value="B+">B+</option>
+              <option value="B-">B-</option>
+              <option value="AB+">AB+</option>
+              <option value="AB-">AB-</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Units Required</label>
+            <input id="req-units" type="number" min="1" max="6" value="2" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Hospital Name &amp; Area</label>
+          <input id="req-hospital" type="text" placeholder="e.g., Manipal Hospital, Sarjapur Road, Bengaluru" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Urgency Level</label>
+            <select id="req-urgency" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">
+              <option value="Critical (Within 2 hrs)">Critical (Within 2 hrs)</option>
+              <option value="Urgent (Today)">Urgent (Today)</option>
+              <option value="Scheduled Surgery">Scheduled Surgery</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Hospital Verification PIN</label>
+            <input id="req-pin" type="text" value="HOSP-4821" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <p class="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+          Anti-fraud check: A valid Hospital Verification PIN ensures only genuine patient requests reach nearby donors.
+        </p>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-request-btn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">Cancel</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold">Broadcast SOS</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <script>
+    (function () {
+      const DAY_MS = 86400000;
+      const INITIAL_SIM_DATE = new Date('2026-11-26T12:00:00');
+      const STORAGE_KEY = 'pulselink_accounts_v1';
+
+      const defaultAccounts = [
+        {
+          id: 'donor-me',
+          email: 'aarav@pulselink.in',
+          password: 'pulse123',
+          name: 'Aarav Sharma',
+          bloodGroup: 'O+',
+          role: 'Donor',
+          city: 'Bangalore Technological Institute, Bengaluru',
+          lat: 12.8923,
+          lng: 77.6942,
+          phone: '+91 98450 11234',
+          tokens: 150,
+          lockedUntil: null,
+          lockDurationDays: 0,
+          lastDonationType: null,
+          donations: [
+            {
+              id: 'don-101',
+              date: '2026-07-10',
+              location: 'District Red Cross Blood Bank',
+              type: 'Whole Blood',
+              lockDays: 90,
+              tokensEarned: 150
+            }
+          ]
+        },
+        {
+          id: 'donor-priya',
+          email: 'priya@pulselink.in',
+          password: 'pulse123',
+          name: 'Priya Nair',
+          bloodGroup: 'O-',
+          role: 'Donor',
+          city: 'Kodathi, Bengaluru',
+          lat: 12.8980,
+          lng: 77.7060,
+          phone: '+91 97410 55812',
+          tokens: 320,
+          lockedUntil: null,
+          lockDurationDays: 0,
+          lastDonationType: null,
+          donations: [
+            {
+              id: 'don-201',
+              date: '2026-06-15',
+              location: 'Manipal Hospital Blood Bank',
+              type: 'Whole Blood',
+              lockDays: 90,
+              tokensEarned: 200
+            }
+          ]
+        }
+      ];
+
+      function loadAccounts() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              return parsed.map(acc => ({
+                ...acc,
+                lockedUntil: acc.lockedUntil ? new Date(acc.lockedUntil) : null
+              }));
+            }
+          }
+        } catch (e) {}
+        return defaultAccounts;
+      }
+
+      function saveAccounts(accounts) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
+        } catch (e) {}
+      }
+
+      const accounts = loadAccounts();
+
+      const state = {
+        isAuthenticated: false,
+        activeTab: 'emergency',
+        rewardFilter: 'ALL',
+        emergencyBloodFilter: 'ALL',
+        donorBloodFilter: 'ALL',
+        showLockedDonors: true,
+        simDate: new Date(INITIAL_SIM_DATE.getTime()),
+        myProfile: accounts[0],
+        recoveryRoutine: {
+          waterGlasses: 2,
+          sleepHours: 7.5,
+          checklist: [
+            { id: 'chk-rest', label: 'Rested 15–20 mins right after donation', done: false },
+            { id: 'chk-bandage', label: 'Keep bandage on for 4–6 hours', done: false },
+            { id: 'chk-water', label: 'Drink 4+ extra glasses of water/fluids', done: false },
+            { id: 'chk-iron', label: 'Eat iron + Vitamin C rich meal', done: false },
+            { id: 'chk-nolift', label: 'Avoid heavy lifting / gym for 24–48h', done: false },
+            { id: 'chk-sleep', label: 'Get 7–9 hours of recovery sleep', done: false }
+          ]
+        },
+        donors: [
+          { id: 'd1', name: 'Priya Nair', bloodGroup: 'O-', distanceKm: 1.8, city: 'Kodathi, Bengaluru', lat: 12.8980, lng: 77.7060, maskedPhone: '+91 97*** **812', lockedUntil: null, donationsCount: 6, consentRequested: false },
+          { id: 'd2', name: 'Rohan Kulkarni', bloodGroup: 'A+', distanceKm: 3.2, city: 'Carmelaram, Bengaluru', lat: 12.9050, lng: 77.6980, maskedPhone: '+91 99*** **304', lockedUntil: new Date(INITIAL_SIM_DATE.getTime() + 42 * DAY_MS), donationsCount: 4, consentRequested: false },
+          { id: 'd3', name: 'Sneha Patil', bloodGroup: 'B+', distanceKm: 4.5, city: 'Doddakannelli, Bengaluru', lat: 12.9120, lng: 77.6840, maskedPhone: '+91 94*** **119', lockedUntil: null, donationsCount: 3, consentRequested: false },
+          { id: 'd4', name: 'Vikram Desai', bloodGroup: 'O+', distanceKm: 6.4, city: 'HSR Layout, Bengaluru', lat: 12.9100, lng: 77.6400, maskedPhone: '+91 96*** **905', lockedUntil: new Date(INITIAL_SIM_DATE.getTime() + 71 * DAY_MS), donationsCount: 5, consentRequested: false },
+          { id: 'd5', name: 'Ananya Joshi', bloodGroup: 'AB+', distanceKm: 9.8, city: 'Sarjapur Main Rd, Bengaluru', lat: 12.8609, lng: 77.7816, maskedPhone: '+91 98*** **667', lockedUntil: null, donationsCount: 2, consentRequested: false },
+          { id: 'd6', name: 'Karthik Rao', bloodGroup: 'A-', distanceKm: 13.5, city: 'Central Bengaluru', lat: 12.9789, lng: 77.5917, maskedPhone: '+91 91*** **220', lockedUntil: null, donationsCount: 7, consentRequested: false }
+        ],
+        emergencies: [
+          {
+            id: 'req-1',
+            bloodGroup: 'O+',
+            units: 2,
+            hospital: 'Manipal Hospital, Sarjapur Road, Bengaluru',
+            receiverName: 'Patient Attendant (Ward 4B)',
+            lat: 12.9135,
+            lng: 77.6780,
+            urgency: 'Critical (Within 2 hrs)',
+            radiusTier: '5 km Tier',
+            verifiedPin: 'HOSP-9012',
+            bonusTokens: 50,
+            fulfilled: false
+          },
+          {
+            id: 'req-2',
+            bloodGroup: 'O-',
+            units: 1,
+            hospital: 'Kauvery Hospital, HSR Layout, Bengaluru',
+            receiverName: 'ICU Coordinator',
+            lat: 12.9105,
+            lng: 77.6415,
+            urgency: 'Urgent (Today)',
+            radiusTier: '15 km Tier',
+            verifiedPin: 'HOSP-3341',
+            bonusTokens: 50,
+            fulfilled: false
+          },
+          {
+            id: 'req-3',
+            bloodGroup: 'B+',
+            units: 3,
+            hospital: 'Motherhood Hospital, Sarjapur Rd, Bengaluru',
+            receiverName: 'Blood Bank Desk',
+            lat: 12.9180,
+            lng: 77.6690,
+            urgency: 'Scheduled Surgery',
+            radiusTier: '5 km Tier',
+            verifiedPin: 'HOSP-7720',
+            bonusTokens: 25,
+            fulfilled: false
+          }
+        ],
+        rewards: [
+          {
+            id: 'rw-1',
+            category: 'checkup',
+            title: 'Free Complete Blood Count (CBC) & Hemoglobin Check',
+            partner: 'Community Diagnostic Lab',
+            cost: 100,
+            badge: 'Free Health Checkup',
+            description: 'Includes hemoglobin, RBC/WBC count, and platelet checkup—ideal before your next donation.'
+          },
+          {
+            id: 'rw-2',
+            category: 'checkup',
+            title: 'Free Blood Sugar & Lipid Profile Panel',
+            partner: 'District Wellness Clinic',
+            cost: 200,
+            badge: 'Free Health Checkup',
+            description: 'Fasting glucose, HbA1c screening, and cholesterol panel at zero cost for verified donors.'
+          },
+          {
+            id: 'rw-3',
+            category: 'checkup',
+            title: 'Free Annual Full-Body Preventive Checkup',
+            partner: 'Apex Health Partner Network',
+            cost: 400,
+            badge: 'Free Health Checkup',
+            description: 'Comprehensive 45-parameter preventive checkup including liver, kidney, iron, and ECG.'
+          },
+          {
+            id: 'rw-4',
+            category: 'offer',
+            title: '₹250 Iron & Nutrition Pharmacy Voucher',
+            partner: 'MedPlus & Local Pharmacies',
+            cost: 80,
+            badge: 'Partner Offer',
+            description: 'Redeemable on iron supplements, multivitamins, and recovery hydration packs.'
+          },
+          {
+            id: 'rw-5',
+            category: 'offer',
+            title: 'Free Hospital Ride Voucher (Up to ₹200)',
+            partner: 'Community Mobility Pass',
+            cost: 60,
+            badge: 'Partner Offer',
+            description: 'Covers round-trip auto/cab travel to any verified blood bank during donation.'
+          },
+          {
+            id: 'rw-6',
+            category: 'offer',
+            title: 'Healthy Recovery Meal & Juice Box',
+            partner: 'FreshBite Community Kitchen',
+            cost: 50,
+            badge: 'Partner Offer',
+            description: 'Protein- and iron-rich post-donation meal combo from participating local cafes.'
+          }
+        ],
+        redeemedVouchers: []
+      };
+
+      // Helpers
+      function formatDate(d) {
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+      }
+
+      function formatISO(d) {
+        return d.toISOString().split('T')[0];
+      }
+
+      function isProfileLocked(profile) {
+        return profile.lockedUntil && state.simDate.getTime() < profile.lockedUntil.getTime();
+      }
+
+      function daysRemaining(lockedUntil) {
+        if (!lockedUntil) return 0;
+        const diff = lockedUntil.getTime() - state.simDate.getTime();
+        return Math.max(0, Math.ceil(diff / DAY_MS));
+      }
+
+      function haversineKm(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLng = (lng2 - lng1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+          Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      }
+
+      function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+          warning: 'bg-amber-900 text-amber-50 border-amber-700',
+          error: 'bg-rose-900 text-rose-50 border-rose-700',
+          info: 'bg-slate-900 text-white border-slate-700'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-sm font-medium flex items-center justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+        toast.innerHTML = `<span>${message}</span><button class="text-xs opacity-75 hover:opacity-100 font-bold">✕</button>`;
+        toast.querySelector('button').addEventListener('click', () => toast.remove());
+        container.appendChild(toast);
+        setTimeout(() => { if (toast.parentNode) toast.remove(); }, 5000);
+      }
+
+      function checkAutoUnlocks(prevLocked) {
+        const nowLocked = isProfileLocked(state.myProfile);
+        if (prevLocked && !nowLocked) {
+          state.myProfile.lockedUntil = null;
+          state.myProfile.lockDurationDays = 0;
+          saveAccounts(accounts);
+          showToast('Recovery period complete! Your donor profile is now UNLOCKED and active again.', 'success');
+        }
+        state.donors.forEach(d => {
+          if (d.lockedUntil && state.simDate.getTime() >= d.lockedUntil.getTime()) {
+            d.lockedUntil = null;
+          }
+        });
+      }
+
+      // Core Action: Perform Donation
+      function performDonation(type, sourceLabel, bonusTokens = 0) {
+        if (isProfileLocked(state.myProfile)) {
+          const rem = daysRemaining(state.myProfile.lockedUntil);
+          showToast(`Profile is locked for recovery (${rem} days left). Use "Fast-Forward to Unlock" in the top bar to test unlocking!`, 'warning');
+          return false;
+        }
+
+        const isPlatelets = type === 'platelets';
+        const lockDays = isPlatelets ? 14 : 90;
+        const baseTokens = isPlatelets ? 100 : 150;
+        const totalTokens = baseTokens + bonusTokens;
+
+        const unlockDate = new Date(state.simDate.getTime() + lockDays * DAY_MS);
+        state.myProfile.lockedUntil = unlockDate;
+        state.myProfile.lockDurationDays = lockDays;
+        state.myProfile.lastDonationType = isPlatelets ? 'Platelets' : 'Whole Blood';
+        state.myProfile.tokens += totalTokens;
+        state.myProfile.donations.unshift({
+          id: 'don-' + Date.now(),
+          date: formatISO(state.simDate),
+          location: sourceLabel,
+          type: state.myProfile.lastDonationType,
+          lockDays: lockDays,
+          tokensEarned: totalTokens
+        });
+
+        // Reset daily recovery routine for fresh post-donation care
+        state.recoveryRoutine.waterGlasses = 1;
+        state.recoveryRoutine.checklist.forEach(c => { c.done = false; });
+        saveAccounts(accounts);
+
+        showToast(`Donation logged (+${totalTokens} Tokens)! Switching to your Post-Donation Recovery Routine (Sleep, Hydration & Diet Plan).`, 'success');
+        state.activeTab = 'profile';
+        renderAll();
+        setTimeout(() => {
+          const routineEl = document.getElementById('recovery-routine-section');
+          if (routineEl) routineEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 120);
+        return true;
+      }
+
+      // Render Functions
+      function renderHeaderAndBanner() {
+        document.getElementById('header-token-balance').textContent = state.myProfile.tokens;
+        document.getElementById('stat-my-tokens').textContent = state.myProfile.tokens;
+        document.getElementById('profile-token-balance').textContent = state.myProfile.tokens;
+        document.getElementById('rewards-token-balance').textContent = state.myProfile.tokens;
+        document.getElementById('banner-user-name').textContent = `${state.myProfile.name} (${state.myProfile.bloodGroup})`;
+        document.getElementById('header-auth-label').textContent = state.isAuthenticated ? 'Sign Out' : 'Sign In';
+
+        const activeReqs = state.emergencies.filter(e => !e.fulfilled).length;
+        document.getElementById('nav-emergency-count').textContent = activeReqs;
+        document.getElementById('stat-active-requests').textContent = activeReqs;
+
+        const lockedCount = state.donors.filter(d => isProfileLocked(d)).length + (isProfileLocked(state.myProfile) ? 1 : 0);
+        const eligibleCount = state.donors.filter(d => !isProfileLocked(d)).length + (isProfileLocked(state.myProfile) ? 0 : 1);
+        document.getElementById('stat-eligible-donors').textContent = eligibleCount;
+        document.getElementById('stat-locked-donors').textContent = lockedCount;
+
+        document.getElementById('status-banner-date').textContent = `Sim Date: ${formatDate(state.simDate)}`;
+        const pill = document.getElementById('status-banner-pill');
+        if (isProfileLocked(state.myProfile)) {
+          const rem = daysRemaining(state.myProfile.lockedUntil);
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400"></span>Locked (${rem}d recovery left)`;
+        } else {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+          pill.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>Eligible to Donate`;
+        }
+
+        document.querySelectorAll('.nav-tab').forEach(btn => {
+          const isActive = btn.dataset.tab === state.activeTab;
+          btn.classList.toggle('tab-active', isActive);
+        });
+        document.querySelectorAll('.view-section').forEach(sec => {
+          sec.classList.toggle('hidden', sec.id !== `view-${state.activeTab}`);
+        });
+      }
+
+      function renderEmergencies() {
+        const list = document.getElementById('emergency-list');
+        const filtered = state.emergencies.filter(req =>
+          state.emergencyBloodFilter === 'ALL' || req.bloodGroup === state.emergencyBloodFilter
+        );
+
+        if (filtered.length === 0) {
+          list.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">No emergency requests match the selected blood group.</div>`;
+          return;
+        }
+
+        const myLocked = isProfileLocked(state.myProfile);
+
+        list.innerHTML = filtered.map(req => {
+          const isCritical = req.urgency.includes('Critical');
+          return `
+            <div class="bg-white rounded-2xl border ${req.fulfilled ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200'} p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-xl ${req.fulfilled ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'} font-extrabold text-lg flex items-center justify-center shrink-0">
+                      ${req.bloodGroup}
+                    </div>
+                    <div>
+                      <h3 class="font-bold text-slate-900 text-base">${req.hospital}</h3>
+                      <div class="flex flex-wrap items-center gap-2 mt-1">
+                        <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isCritical ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}">${req.urgency}</span>
+                        <span class="text-xs text-slate-500">${req.units} Unit${req.units > 1 ? 's' : ''}</span>
+                        <span class="text-xs text-slate-500">&bull; ${req.radiusTier}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-md bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                    <i data-lucide="badge-check" class="w-3.5 h-3.5"></i>
+                    ${req.verifiedPin}
+                  </span>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button data-track-id="${req.id}" class="track-map-btn inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-rose-600 bg-slate-100 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition">
+                  <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                  Track Live &amp; ETA
+                </button>
+                <a href="https://www.google.com/maps/dir/?api=1&origin=${state.myProfile.lat},${state.myProfile.lng}&destination=${req.lat},${req.lng}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 px-2.5 py-1 rounded-lg transition">
+                  <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+                  Google Maps
+                </a>
+              </div>
+
+              <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                <div class="text-xs font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
+                  +${150 + req.bonusTokens} LifeTokens
+                </div>
+                ${req.fulfilled
+                  ? `<span class="text-xs font-bold text-emerald-700 flex items-center gap-1"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Fulfilled by You</span>`
+                  : `<button data-respond-id="${req.id}" class="respond-sos-btn px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition ${myLocked ? 'bg-slate-200 text-slate-500 cursor-not-allowed' : 'bg-rose-600 hover:bg-rose-700 text-white'}">
+                      ${myLocked ? 'Profile Locked (Recovering)' : 'Respond &amp; Donate'}
+                    </button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        list.querySelectorAll('.track-map-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const req = state.emergencies.find(r => r.id === btn.dataset.trackId);
+            if (!req) return;
+            state.activeTab = 'livemap';
+            renderAll();
+            setTimeout(() => {
+              const recSel = document.getElementById('track-receiver-select');
+              if (recSel) recSel.value = req.id;
+              startLiveDispatch(state.myProfile, req);
+            }, 120);
+          });
+        });
+
+        list.querySelectorAll('.respond-sos-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const req = state.emergencies.find(r => r.id === btn.dataset.respondId);
+            if (!req || req.fulfilled) return;
+            const ok = performDonation('whole', `SOS: ${req.hospital}`, req.bonusTokens);
+            if (ok) {
+              req.fulfilled = true;
+              renderAll();
+            }
+          });
+        });
+      }
+
+      function renderDonors() {
+        const grid = document.getElementById('donor-grid');
+        const allDonors = [
+          {
+            id: state.myProfile.id,
+            name: state.myProfile.name + ' (You)',
+            bloodGroup: state.myProfile.bloodGroup,
+            distanceKm: 0.5,
+            city: state.myProfile.city,
+            maskedPhone: '+91 98*** **234',
+            lockedUntil: state.myProfile.lockedUntil,
+            donationsCount: state.myProfile.donations.length,
+            consentRequested: false,
+            isMe: true
+          },
+          ...state.donors
+        ];
+
+        const filtered = allDonors.filter(d => {
+          const groupMatch = state.donorBloodFilter === 'ALL' || d.bloodGroup === state.donorBloodFilter;
+          const locked = isProfileLocked(d);
+          const lockMatch = state.showLockedDonors || !locked;
+          return groupMatch && lockMatch;
+        });
+
+        if (filtered.length === 0) {
+          grid.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">No donors match your current filters.</div>`;
+          return;
+        }
+
+        grid.innerHTML = filtered.map(d => {
+          const locked = isProfileLocked(d);
+          const rem = daysRemaining(d.lockedUntil);
+          return `
+            <div class="bg-white rounded-2xl border ${locked ? 'border-amber-200 bg-amber-50/20' : 'border-slate-200'} p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <div class="w-11 h-11 rounded-xl ${locked ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'} font-extrabold text-base flex items-center justify-center shrink-0">
+                    ${d.bloodGroup}
+                  </div>
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-sm sm:text-base">${d.name}</h3>
+                    <p class="text-xs text-slate-500">${d.city} &bull; ${d.distanceKm} km away &bull; ${d.donationsCount} donations</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-100">
+                <span class="text-slate-500 font-medium">Masked Contact:</span>
+                <span class="font-mono font-semibold text-slate-800">${d.maskedPhone}</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-1">
+                ${locked
+                  ? `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full">
+                      <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                      Locked (${rem}d left)
+                    </span>`
+                  : `<span class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                      <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                      Eligible Now
+                    </span>`
+                }
+
+                ${d.isMe
+                  ? `<span class="text-xs text-slate-400 font-medium">Your Profile</span>`
+                  : `<button data-consent-id="${d.id}" ${locked || d.consentRequested ? 'disabled' : ''} class="consent-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition ${locked ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : d.consentRequested ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-slate-900 hover:bg-slate-800 text-white'}">
+                      ${locked ? 'Recovering' : d.consentRequested ? 'Ping Sent ✓' : 'Request Contact'}
+                    </button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.consent-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const donor = state.donors.find(x => x.id === btn.dataset.consentId);
+            if (!donor || isProfileLocked(donor)) return;
+            donor.consentRequested = true;
+            showToast(`Masked consent ping sent to ${donor.name}. You'll be connected once they accept.`, 'info');
+            renderAll();
+          });
+        });
+      }
+
+      function renderRecoveryRoutine() {
+        const rr = state.recoveryRoutine;
+        const locked = isProfileLocked(state.myProfile);
+
+        const tag = document.getElementById('routine-status-tag');
+        if (locked) {
+          tag.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800';
+          tag.textContent = 'Active Recovery Mode';
+        } else {
+          tag.className = 'px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700';
+          tag.textContent = 'Pre/Post Donation Guide';
+        }
+
+        // Hydration
+        const waterPct = Math.min(100, Math.round((rr.waterGlasses / 8) * 100));
+        document.getElementById('hydration-count-label').textContent = `${rr.waterGlasses} / 8 glasses`;
+        document.getElementById('hydration-progress-bar').style.width = `${waterPct}%`;
+
+        // Sleep
+        document.getElementById('sleep-hours-input').value = rr.sleepHours;
+        document.getElementById('sleep-hours-val').textContent = `${rr.sleepHours} hrs`;
+
+        // Checklist
+        const chkGrid = document.getElementById('recovery-checklist-grid');
+        chkGrid.innerHTML = rr.checklist.map(item => `
+          <label class="flex items-center gap-2.5 p-3 rounded-xl border ${item.done ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'} cursor-pointer transition">
+            <input type="checkbox" data-chk-id="${item.id}" ${item.done ? 'checked' : ''} class="recovery-chk w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
+            <span class="text-xs font-medium ${item.done ? 'line-through text-emerald-800' : 'text-slate-700'}">${item.label}</span>
+          </label>
+        `).join('');
+
+        chkGrid.querySelectorAll('.recovery-chk').forEach(input => {
+          input.addEventListener('change', () => {
+            const target = rr.checklist.find(c => c.id === input.dataset.chkId);
+            if (target) {
+              target.done = input.checked;
+              renderRecoveryRoutine();
+            }
+          });
+        });
+
+        // Score
+        const doneCount = rr.checklist.filter(c => c.done).length;
+        const waterBonus = rr.waterGlasses >= 6 ? 1 : 0;
+        const sleepBonus = rr.sleepHours >= 7 ? 1 : 0;
+        const score = Math.round(((doneCount + waterBonus + sleepBonus) / (rr.checklist.length + 2)) * 100);
+        document.getElementById('recovery-score-pct').textContent = `${score}%`;
+      }
+
+      function renderProfile() {
+        const p = state.myProfile;
+        const locked = isProfileLocked(p);
+        const rem = daysRemaining(p.lockedUntil);
+        const badgeEl = document.getElementById('profile-lock-badge');
+        const panelEl = document.getElementById('recovery-lock-panel');
+        const donateBtn = document.getElementById('log-donation-btn');
+
+        document.getElementById('profile-blood-badge').textContent = p.bloodGroup;
+        document.getElementById('profile-user-name').textContent = p.name;
+        document.getElementById('profile-user-meta').textContent = `${p.city} • Verified ${p.role || 'Voluntary Donor'}`;
+        document.getElementById('profile-total-donations').textContent = p.donations.length;
+        document.getElementById('profile-lives-impacted').textContent = p.donations.length * 3;
+
+        if (locked) {
+          const total = p.lockDurationDays || 90;
+          const elapsed = Math.max(0, total - rem);
+          const pct = Math.min(100, Math.round((elapsed / total) * 100));
+          badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200"><i data-lucide="lock" class="w-3.5 h-3.5"></i> Profile Locked (Recovering)</span>`;
+          panelEl.className = 'rounded-xl p-4 sm:p-5 border bg-amber-50/70 border-amber-200 space-y-3';
+          panelEl.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 text-amber-900 font-bold text-sm">
+                <i data-lucide="heart-pulse" class="w-4 h-4 text-amber-700"></i>
+                Recovery Cooldown Active (${p.lastDonationType || 'Whole Blood'})
+              </div>
+              <span class="text-xs font-bold text-amber-800">${rem} days remaining</span>
+            </div>
+            <div class="w-full bg-amber-200/70 rounded-full h-2.5 overflow-hidden">
+              <div class="bg-amber-600 h-2.5 rounded-full transition-all" style="width: ${pct}%"></div>
+            </div>
+            <div class="flex flex-wrap justify-between text-xs text-amber-800">
+              <span>Elapsed: ${elapsed} / ${total} days</span>
+              <span>Unlocks on: <strong>${formatDate(p.lockedUntil)}</strong></span>
+            </div>
+          `;
+          donateBtn.disabled = true;
+          donateBtn.textContent = `Locked (${rem}d left)`;
+        } else {
+          badgeEl.innerHTML = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200"><i data-lucide="unlock" class="w-3.5 h-3.5"></i> Eligible &amp; Unlocked</span>`;
+          panelEl.className = 'rounded-xl p-4 sm:p-5 border bg-emerald-50/60 border-emerald-200 flex items-center justify-between gap-4';
+          panelEl.innerHTML = `
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="text-sm font-bold text-emerald-950">You are eligible to donate!</div>
+                <div class="text-xs text-emerald-800">Your profile is visible to hospital-verified SOS requests. Donating will lock your profile for recovery and start your routine.</div>
+              </div>
+            </div>
+          `;
+          donateBtn.disabled = false;
+          donateBtn.textContent = 'Donate Now';
+        }
+
+        const tbody = document.getElementById('donation-history-body');
+        if (p.donations.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-xs text-slate-500">No donations logged yet.</td></tr>`;
+        } else {
+          tbody.innerHTML = p.donations.map(d => `
+            <tr class="hover:bg-slate-50">
+              <td class="px-5 py-3.5 font-medium text-slate-900 whitespace-nowrap">${d.date}</td>
+              <td class="px-5 py-3.5 text-slate-700">${d.location}</td>
+              <td class="px-5 py-3.5"><span class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 text-xs font-semibold">${d.type}</span></td>
+              <td class="px-5 py-3.5 text-slate-600">${d.lockDays} days</td>
+              <td class="px-5 py-3.5 text-right font-bold text-amber-700">+${d.tokensEarned}</td>
+            </tr>
+          `).join('');
+        }
+
+        renderRecoveryRoutine();
+      }
+
+      function renderRewards() {
+        const grid = document.getElementById('rewards-grid');
+        const filtered = state.rewards.filter(r =>
+          state.rewardFilter === 'ALL' || r.category === state.rewardFilter
+        );
+
+        grid.innerHTML = filtered.map(r => {
+          const canAfford = state.myProfile.tokens >= r.cost;
+          const isCheckup = r.category === 'checkup';
+          return `
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${isCheckup ? 'bg-blue-50 text-blue-700 border border-blue-200' : 'bg-purple-50 text-purple-700 border border-purple-200'}">
+                    ${r.badge}
+                  </span>
+                  <span class="text-xs font-bold text-amber-700 flex items-center gap-1">
+                    <i data-lucide="coins" class="w-3.5 h-3.5"></i>
+                    ${r.cost} Tokens
+                  </span>
+                </div>
+                <h3 class="font-bold text-slate-900 text-base leading-snug">${r.title}</h3>
+                <p class="text-xs font-semibold text-slate-500">${r.partner}</p>
+                <p class="text-xs text-slate-600 leading-relaxed">${r.description}</p>
+              </div>
+              <button data-redeem-id="${r.id}" ${!canAfford ? 'disabled' : ''} class="redeem-btn w-full py-2.5 rounded-xl text-sm font-semibold transition ${canAfford ? 'bg-slate-900 hover:bg-slate-800 text-white' : 'bg-slate-100 text-slate-400 cursor-not-allowed'}">
+                ${canAfford ? `Redeem for ${r.cost} Tokens` : `Need ${r.cost - state.myProfile.tokens} more Tokens`}
+              </button>
+            </div>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('.redeem-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const reward = state.rewards.find(x => x.id === btn.dataset.redeemId);
+            if (!reward || state.myProfile.tokens < reward.cost) return;
+            state.myProfile.tokens -= reward.cost;
+            saveAccounts(accounts);
+            const code = 'PULSE-' + Math.random().toString(36).substring(2, 7).toUpperCase();
+            state.redeemedVouchers.unshift({
+              id: 'v-' + Date.now(),
+              title: reward.title,
+              partner: reward.partner,
+              category: reward.category,
+              code: code,
+              issuedOn: formatDate(state.simDate),
+              used: false
+            });
+            showToast(`Redeemed "${reward.title}"! Pass code: ${code}`, 'success');
+            renderAll();
+          });
+        });
+
+        const vList = document.getElementById('redeemed-vouchers-list');
+        const activeVouchers = state.redeemedVouchers.filter(v => !v.used).length;
+        document.getElementById('voucher-count-badge').textContent = `${activeVouchers} Active`;
+
+        if (state.redeemedVouchers.length === 0) {
+          vList.innerHTML = `<div class="col-span-full text-sm text-slate-500 py-4 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">No redeemed checkups or offers yet. Earn tokens by donating blood and redeem above!</div>`;
+        } else {
+          vList.innerHTML = state.redeemedVouchers.map(v => `
+            <div class="p-4 rounded-xl border ${v.used ? 'bg-slate-50 border-slate-200 opacity-65' : 'bg-emerald-50/40 border-emerald-200'} flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-bold text-slate-900 truncate">${v.title}</div>
+                <div class="text-xs text-slate-500">${v.partner} &bull; Issued ${v.issuedOn}</div>
+                <div class="mt-1.5 inline-flex items-center gap-1.5 font-mono text-xs font-bold px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-800">
+                  ${v.code}
+                </div>
+              </div>
+              <button data-voucher-id="${v.id}" ${v.used ? 'disabled' : ''} class="use-voucher-btn shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold ${v.used ? 'bg-slate-200 text-slate-500' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                ${v.used ? 'Used' : 'Mark Used'}
+              </button>
+            </div>
+          `).join('');
+
+          vList.querySelectorAll('.use-voucher-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const v = state.redeemedVouchers.find(x => x.id === btn.dataset.voucherId);
+              if (v) {
+                v.used = true;
+                showToast(`Pass ${v.code} marked as used.`, 'info');
+                renderAll();
+              }
+            });
+          });
+        }
+      }
+
+      // LIVE MAP & DUAL-PARTY TRACKING (DONOR + RECEIVER + ETA)
+      let mapInstance = null;
+      let tileLayerStreet = null;
+      let tileLayerSat = null;
+      let isSatellite = false;
+      let mapLayersGroup = null;
+      let dispatchTimer = null;
+      let donorLiveMarker = null;
+      let receiverLiveMarker = null;
+      let dispatchLine = null;
+      let highContrastMap = false;
+      let gpsWatchId = null;
+
+      function clearDispatch() {
+        if (dispatchTimer) {
+          clearInterval(dispatchTimer);
+          dispatchTimer = null;
+        }
+        if (donorLiveMarker && mapInstance) {
+          mapInstance.removeLayer(donorLiveMarker);
+          donorLiveMarker = null;
+        }
+        if (receiverLiveMarker && mapInstance) {
+          mapInstance.removeLayer(receiverLiveMarker);
+          receiverLiveMarker = null;
+        }
+        if (dispatchLine && mapInstance) {
+          mapInstance.removeLayer(dispatchLine);
+          dispatchLine = null;
+        }
+        const bar = document.getElementById('live-dispatch-bar');
+        if (bar) bar.classList.add('hidden');
+      }
+
+      function populateTrackingDropdowns() {
+        const donorSel = document.getElementById('track-donor-select');
+        const recSel = document.getElementById('track-receiver-select');
+        if (!donorSel || !recSel) return;
+
+        const prevDonor = donorSel.value;
+        const prevRec = recSel.value;
+
+        const donorOptions = [
+          { id: state.myProfile.id, name: `${state.myProfile.name} (You • ${state.myProfile.bloodGroup})` },
+          ...state.donors.map(d => ({ id: d.id, name: `${d.name} (${d.bloodGroup} • ${d.city})` }))
+        ];
+
+        donorSel.innerHTML = donorOptions.map(o => `<option value="${o.id}">${o.name}</option>`).join('');
+        if (prevDonor && donorOptions.some(o => o.id === prevDonor)) donorSel.value = prevDonor;
+
+        recSel.innerHTML = state.emergencies.map(e => `<option value="${e.id}">${e.hospital} (${e.bloodGroup})</option>`).join('');
+        if (prevRec && state.emergencies.some(e => e.id === prevRec)) recSel.value = prevRec;
+      }
+
+      function startLiveDispatch(donorObj, reqObj) {
+        if (!mapInstance || !donorObj || !reqObj) return;
+        clearDispatch();
+
+        let dLat = donorObj.lat;
+        let dLng = donorObj.lng;
+        // Receiver starts slightly offset (e.g. ambulance/attendant heading to hospital gate) and moves too!
+        let rLat = reqObj.lat + 0.008;
+        let rLng = reqObj.lng - 0.006;
+        const meetLat = reqObj.lat;
+        const meetLng = reqObj.lng;
+
+        const bar = document.getElementById('live-dispatch-bar');
+        const titleEl = document.getElementById('dispatch-title');
+        const subEl = document.getElementById('dispatch-subtitle');
+        const coordsEl = document.getElementById('dispatch-coords-row');
+        const etaEl = document.getElementById('dispatch-eta-badge');
+        const gmapsEl = document.getElementById('dispatch-gmaps-link');
+
+        bar.classList.remove('hidden');
+        titleEl.textContent = `Live Tracking: ${donorObj.name} (${donorObj.bloodGroup}) → ${reqObj.hospital}`;
+
+        const donorIcon = L.divIcon({
+          className: 'custom-donor-live',
+          html: '<div style="position:relative;width:20px;height:20px;"><span class="animate-pulse-ring" style="position:absolute;inset:-4px;border-radius:9999px;background:#3b82f6;"></span><div style="position:relative;width:20px;height:20px;border-radius:9999px;background:#2563eb;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div></div>',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+
+        const receiverIcon = L.divIcon({
+          className: 'custom-receiver-live',
+          html: '<div style="position:relative;width:20px;height:20px;"><span class="animate-pulse-ring" style="position:absolute;inset:-4px;border-radius:9999px;background:#f43f5e;"></span><div style="position:relative;width:20px;height:20px;border-radius:9999px;background:#e11d48;border:3px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.4);"></div></div>',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        });
+
+        donorLiveMarker = L.marker([dLat, dLng], { icon: donorIcon })
+          .bindTooltip(`Donor: ${donorObj.name}`, { permanent: true, direction: 'top', offset: [0, -10] })
+          .addTo(mapInstance);
+
+        receiverLiveMarker = L.marker([rLat, rLng], { icon: receiverIcon })
+          .bindTooltip(`Receiver: ${reqObj.receiverName || 'Hospital SOS'}`, { permanent: true, direction: 'bottom', offset: [0, 10] })
+          .addTo(mapInstance);
+
+        dispatchLine = L.polyline([[dLat, dLng], [rLat, rLng]], {
+          color: '#e11d48',
+          weight: 4,
+          dashArray: '8, 6'
+        }).addTo(mapInstance);
+
+        mapInstance.fitBounds([[dLat, dLng], [rLat, rLng]], { padding: [55, 55], maxZoom: 14 });
+
+        function updateTelemetry(curDLat, curDLng, curRLat, curRLng) {
+          const distKm = haversineKm(curDLat, curDLng, curRLat, curRLng);
+          const avgSpeedKmh = 28; // City traffic speed
+          const etaMins = Math.max(0, Math.round((distKm / avgSpeedKmh) * 60));
+          const arrivalTime = new Date(Date.now() + etaMins * 60000);
+          const timeStr = arrivalTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+          coordsEl.textContent = `Donor GPS: ${curDLat.toFixed(4)}, ${curDLng.toFixed(4)}  |  Receiver GPS: ${curRLat.toFixed(4)}, ${curRLng.toFixed(4)}`;
+          gmapsEl.href = `https://www.google.com/maps/dir/?api=1&origin=${curDLat},${curDLng}&destination=${curRLat},${curRLng}&travelmode=driving`;
+
+          if (distKm < 0.12) {
+            subEl.textContent = `Both parties have arrived at ${reqObj.hospital}! Ready for donation check-in.`;
+            etaEl.textContent = 'Arrived';
+          } else {
+            subEl.textContent = `Distance: ${distKm.toFixed(2)} km • Avg Speed: ${avgSpeedKmh} km/h • Est. Arrival: ${timeStr}`;
+            etaEl.textContent = `${etaMins} min`;
+          }
+        }
+
+        updateTelemetry(dLat, dLng, rLat, rLng);
+
+        let step = 0;
+        const totalSteps = 28;
+        dispatchTimer = setInterval(() => {
+          step += 1;
+          const t = Math.min(1, step / totalSteps);
+          const curDLat = dLat + (meetLat - dLat) * t;
+          const curDLng = dLng + (meetLng - dLng) * t;
+          const curRLat = rLat + (meetLat - rLat) * Math.min(1, t * 1.4);
+          const curRLng = rLng + (meetLng - rLng) * Math.min(1, t * 1.4);
+
+          if (donorLiveMarker) donorLiveMarker.setLatLng([curDLat, curDLng]);
+          if (receiverLiveMarker) receiverLiveMarker.setLatLng([curRLat, curRLng]);
+          if (dispatchLine) dispatchLine.setLatLngs([[curDLat, curDLng], [curRLat, curRLng]]);
+
+          updateTelemetry(curDLat, curDLng, curRLat, curRLng);
+
+          if (t >= 1) {
+            clearInterval(dispatchTimer);
+            dispatchTimer = null;
+          }
+        }, 650);
+      }
+
+      function renderLiveMap() {
+        populateTrackingDropdowns();
+
+        const listEl = document.getElementById('map-accessible-list');
+        if (listEl) {
+          listEl.innerHTML = state.emergencies.map(req => {
+            const dist = haversineKm(state.myProfile.lat, state.myProfile.lng, req.lat, req.lng);
+            const eta = Math.max(1, Math.round((dist / 28) * 60));
+            return `
+              <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-bold text-slate-900">${req.hospital}</div>
+                    <div class="text-[11px] text-slate-500">${req.bloodGroup} &bull; ${dist.toFixed(1)} km &bull; ETA ~${eta} min</div>
+                  </div>
+                  <span class="px-2 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-bold">${req.bloodGroup}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button data-focus-id="${req.id}" class="focus-map-btn flex-1 py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                    Track Both Live
+                  </button>
+                  <a href="https://www.google.com/maps/dir/?api=1&origin=${state.myProfile.lat},${state.myProfile.lng}&destination=${req.lat},${req.lng}&travelmode=driving" target="_blank" rel="noopener noreferrer" class="flex-1 py-1.5 px-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold text-center transition">
+                    Google Maps
+                  </a>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+          listEl.querySelectorAll('.focus-map-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const req = state.emergencies.find(r => r.id === btn.dataset.focusId);
+              if (req && mapInstance) {
+                const recSel = document.getElementById('track-receiver-select');
+                if (recSel) recSel.value = req.id;
+                startLiveDispatch(state.myProfile, req);
+              }
+            });
+          });
+        }
+
+        if (state.activeTab !== 'livemap' || !window.L) return;
+
+        if (!mapInstance) {
+          mapInstance = L.map('live-map').setView([state.myProfile.lat, state.myProfile.lng], 12);
+          tileLayerStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Tiles &copy; Esri',
+            maxZoom: 18
+          });
+          tileLayerSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            attribution: 'Imagery &copy; Esri',
+            maxZoom: 18
+          });
+          tileLayerStreet.addTo(mapInstance);
+          mapLayersGroup = L.layerGroup().addTo(mapInstance);
+        }
+
+        setTimeout(() => {
+          if (mapInstance) mapInstance.invalidateSize();
+        }, 60);
+
+        if (mapLayersGroup) {
+          mapLayersGroup.clearLayers();
+        }
+
+        const pinSize = highContrastMap ? 18 : 13;
+        const borderW = highContrastMap ? 4 : 2.5;
+
+        const primaryReq = state.emergencies[0];
+        if (primaryReq) {
+          L.circle([primaryReq.lat, primaryReq.lng], { radius: 5000, color: '#e11d48', weight: 1.5, dashArray: '5,5', fillOpacity: 0.04 }).addTo(mapLayersGroup);
+          L.circle([primaryReq.lat, primaryReq.lng], { radius: 15000, color: '#f59e0b', weight: 1, dashArray: '5,5', fillOpacity: 0.02 }).addTo(mapLayersGroup);
+        }
+
+        const meIcon = L.divIcon({
+          className: 'pin-me',
+          html: `<div style="width:${pinSize + 2}px;height:${pinSize + 2}px;border-radius:9999px;background:#2563eb;border:${borderW}px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);"></div>`,
+          iconSize: [pinSize + 2, pinSize + 2]
+        });
+        L.marker([state.myProfile.lat, state.myProfile.lng], { icon: meIcon })
+          .bindPopup(`<strong>${state.myProfile.name} (You)</strong><br/>Blood Group: ${state.myProfile.bloodGroup}<br/>Status: ${isProfileLocked(state.myProfile) ? 'Locked (Recovering)' : 'Eligible Now'}`)
+          .addTo(mapLayersGroup);
+
+        state.donors.forEach(d => {
+          const locked = isProfileLocked(d);
+          const color = locked ? '#d97706' : '#059669';
+          const icon = L.divIcon({
+            className: 'pin-donor',
+            html: `<div style="width:${pinSize}px;height:${pinSize}px;border-radius:9999px;background:${color};border:${borderW}px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.3);"></div>`,
+            iconSize: [pinSize, pinSize]
+          });
+          L.marker([d.lat, d.lng], { icon })
+            .bindPopup(`<strong>${d.name} (${d.bloodGroup})</strong><br/>${d.city} &bull; ${d.distanceKm} km<br/>Status: ${locked ? 'Locked (' + daysRemaining(d.lockedUntil) + 'd left)' : 'Eligible Now'}`)
+            .addTo(mapLayersGroup);
+        });
+
+        state.emergencies.forEach(req => {
+          const icon = L.divIcon({
+            className: 'pin-sos',
+            html: `<div style="width:${pinSize + 4}px;height:${pinSize + 4}px;border-radius:9999px;background:#dc2626;border:${borderW}px solid #fff;box-shadow:0 2px 8px rgba(220,38,38,0.5);"></div>`,
+            iconSize: [pinSize + 4, pinSize + 4]
+          });
+          L.marker([req.lat, req.lng], { icon })
+            .bindPopup(`<strong>${req.hospital}</strong><br/>Needs: <strong>${req.bloodGroup}</strong> (${req.units} units)<br/><a href="https://www.google.com/maps/dir/?api=1&origin=${state.myProfile.lat},${state.myProfile.lng}&destination=${req.lat},${req.lng}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;font-weight:600;">Open in Google Maps &rarr;</a>`)
+            .addTo(mapLayersGroup);
+        });
+      }
+
+      function renderAll() {
+        renderHeaderAndBanner();
+        renderEmergencies();
+        renderDonors();
+        renderProfile();
+        renderRewards();
+        renderLiveMap();
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+      }
+
+      // AUTHENTICATION HANDLERS
+      const authModal = document.getElementById('auth-modal');
+      const authError = document.getElementById('auth-error-banner');
+      const loginForm = document.getElementById('login-form');
+      const registerForm = document.getElementById('register-form');
+      const tabLogin = document.getElementById('auth-tab-login');
+      const tabRegister = document.getElementById('auth-tab-register');
+      const closeAuthBtn = document.getElementById('close-auth-modal-btn');
+
+      function switchAuthTab(mode) {
+        authError.classList.add('hidden');
+        if (mode === 'login') {
+          loginForm.classList.remove('hidden');
+          registerForm.classList.add('hidden');
+          tabLogin.className = 'py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition';
+          tabRegister.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        } else {
+          loginForm.classList.add('hidden');
+          registerForm.classList.remove('hidden');
+          tabRegister.className = 'py-2 rounded-lg text-xs sm:text-sm font-bold bg-white text-slate-900 shadow-sm transition';
+          tabLogin.className = 'py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition';
+        }
+      }
+
+      function completeLogin(account) {
+        state.myProfile = account;
+        state.isAuthenticated = true;
+        authModal.classList.add('hidden');
+        closeAuthBtn.classList.remove('hidden');
+        showToast(`Welcome, ${account.name} (${account.bloodGroup})!`, 'success');
+        renderAll();
+      }
+
+      tabLogin.addEventListener('click', () => switchAuthTab('login'));
+      tabRegister.addEventListener('click', () => switchAuthTab('register'));
+
+      closeAuthBtn.addEventListener('click', () => {
+        if (state.isAuthenticated) authModal.classList.add('hidden');
+      });
+
+      document.getElementById('header-auth-btn').addEventListener('click', () => {
+        switchAuthTab('login');
+        authModal.classList.remove('hidden');
+      });
+
+      document.getElementById('quick-demo-login-btn').addEventListener('click', () => {
+        completeLogin(accounts[0]);
+      });
+
+      loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value.trim().toLowerCase();
+        const pass = document.getElementById('login-password').value;
+        const found = accounts.find(a => a.email.toLowerCase() === email && a.password === pass);
+        if (!found) {
+          authError.textContent = 'Invalid email or password. Try aarav@pulselink.in / pulse123 or create a new account.';
+          authError.classList.remove('hidden');
+          return;
+        }
+        completeLogin(found);
+      });
+
+      registerForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('reg-name').value.trim();
+        const bloodGroup = document.getElementById('reg-blood').value;
+        const role = document.getElementById('reg-role').value;
+        const city = document.getElementById('reg-city').value.trim();
+        const email = document.getElementById('reg-email').value.trim().toLowerCase();
+        const password = document.getElementById('reg-password').value;
+
+        if (accounts.some(a => a.email.toLowerCase() === email)) {
+          authError.textContent = 'An account with this email already exists. Please sign in.';
+          authError.classList.remove('hidden');
+          return;
+        }
+
+        const newAcc = {
+          id: 'user-' + Date.now(),
+          email,
+          password,
+          name,
+          bloodGroup,
+          role,
+          city,
+          lat: 12.8923 + (Math.random() - 0.5) * 0.02,
+          lng: 77.6942 + (Math.random() - 0.5) * 0.02,
+          phone: '+91 98*** **000',
+          tokens: 50,
+          lockedUntil: null,
+          lockDurationDays: 0,
+          lastDonationType: null,
+          donations: []
+        };
+        accounts.push(newAcc);
+        saveAccounts(accounts);
+        completeLogin(newAcc);
+      });
+
+      // Navigation & UI Event Listeners
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderAll();
+        });
+      });
+
+      document.getElementById('header-token-btn').addEventListener('click', () => {
+        state.activeTab = 'rewards';
+        renderAll();
+      });
+
+      document.getElementById('goto-rewards-btn').addEventListener('click', () => {
+        state.activeTab = 'rewards';
+        renderAll();
+      });
+
+      document.getElementById('emergency-blood-filter').addEventListener('change', (e) => {
+        state.emergencyBloodFilter = e.target.value;
+        renderEmergencies();
+      });
+
+      document.getElementById('donor-blood-filter').addEventListener('change', (e) => {
+        state.donorBloodFilter = e.target.value;
+        renderDonors();
+      });
+
+      document.getElementById('show-locked-toggle').addEventListener('change', (e) => {
+        state.showLockedDonors = e.target.checked;
+        renderDonors();
+      });
+
+      document.getElementById('log-donation-btn').addEventListener('click', () => {
+        const type = document.getElementById('donation-type-select').value;
+        performDonation(type, 'Community Blood Bank Center', 0);
+      });
+
+      // Recovery Routine Controls
+      document.getElementById('sleep-hours-input').addEventListener('input', (e) => {
+        state.recoveryRoutine.sleepHours = parseFloat(e.target.value);
+        renderRecoveryRoutine();
+      });
+
+      document.getElementById('add-water-btn').addEventListener('click', () => {
+        if (state.recoveryRoutine.waterGlasses < 12) {
+          state.recoveryRoutine.waterGlasses += 1;
+          renderRecoveryRoutine();
+        }
+      });
+
+      document.getElementById('reset-water-btn').addEventListener('click', () => {
+        state.recoveryRoutine.waterGlasses = 0;
+        renderRecoveryRoutine();
+      });
+
+      document.querySelectorAll('.reward-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.rewardFilter = btn.dataset.rewardFilter;
+          document.querySelectorAll('.reward-filter-btn').forEach(b => {
+            const active = b.dataset.rewardFilter === state.rewardFilter;
+            b.className = active
+              ? 'reward-filter-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-slate-900 text-white'
+              : 'reward-filter-btn px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-50';
+          });
+          renderRewards();
+          if (window.lucide) window.lucide.createIcons();
+        });
+      });
+
+      // Time Simulation Controls
+      document.getElementById('sim-add-30-btn').addEventListener('click', () => {
+        const prevLocked = isProfileLocked(state.myProfile);
+        state.simDate = new Date(state.simDate.getTime() + 30 * DAY_MS);
+        checkAutoUnlocks(prevLocked);
+        if (!prevLocked || isProfileLocked(state.myProfile)) {
+          showToast(`Simulated +30 days. Current date: ${formatDate(state.simDate)}`, 'info');
+        }
+        renderAll();
+      });
+
+      document.getElementById('sim-unlock-btn').addEventListener('click', () => {
+        const prevLocked = isProfileLocked(state.myProfile);
+        if (!prevLocked) {
+          showToast('Your profile is already unlocked and eligible!', 'info');
+          return;
+        }
+        state.simDate = new Date(state.myProfile.lockedUntil.getTime() + 60000);
+        checkAutoUnlocks(prevLocked);
+        renderAll();
+      });
+
+      // Emergency Request Modal
+      const modal = document.getElementById('request-modal');
+      function openModal() { modal.classList.remove('hidden'); }
+      function closeModal() { modal.classList.add('hidden'); }
+
+      document.getElementById('open-request-modal-btn').addEventListener('click', openModal);
+      document.getElementById('close-request-modal-btn').addEventListener('click', closeModal);
+      document.getElementById('cancel-request-btn').addEventListener('click', closeModal);
+
+      document.getElementById('new-request-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const bloodGroup = document.getElementById('req-blood-group').value;
+        const units = parseInt(document.getElementById('req-units').value, 10) || 1;
+        const hospital = document.getElementById('req-hospital').value.trim();
+        const urgency = document.getElementById('req-urgency').value;
+        const pin = document.getElementById('req-pin').value.trim();
+
+        if (!hospital || !pin) return;
+
+        state.emergencies.unshift({
+          id: 'req-' + Date.now(),
+          bloodGroup,
+          units,
+          hospital,
+          receiverName: 'Emergency Desk',
+          lat: 12.8923 + (Math.random() - 0.5) * 0.02,
+          lng: 77.6942 + (Math.random() - 0.5) * 0.02,
+          urgency,
+          radiusTier: '5 km Tier',
+          verifiedPin: pin,
+          bonusTokens: urgency.includes('Critical') ? 50 : 25,
+          fulfilled: false
+        });
+
+        closeModal();
+        e.target.reset();
+        document.getElementById('req-pin').value = 'HOSP-4821';
+        state.activeTab = 'emergency';
+        showToast(`Verified SOS broadcast posted for ${bloodGroup} at ${hospital}!`, 'success');
+        renderAll();
+      });
+
+      // Live Map Controls
+      document.getElementById('map-layer-toggle-btn').addEventListener('click', () => {
+        if (!mapInstance || !tileLayerStreet || !tileLayerSat) return;
+        isSatellite = !isSatellite;
+        if (isSatellite) {
+          mapInstance.removeLayer(tileLayerStreet);
+          tileLayerSat.addTo(mapInstance);
+          document.getElementById('map-layer-label').textContent = 'Street View';
+        } else {
+          mapInstance.removeLayer(tileLayerSat);
+          tileLayerStreet.addTo(mapInstance);
+          document.getElementById('map-layer-label').textContent = 'Satellite View';
+        }
+      });
+
+      document.getElementById('map-locate-btn').addEventListener('click', () => {
+        if (navigator.geolocation) {
+          if (gpsWatchId !== null) navigator.geolocation.clearWatch(gpsWatchId);
+          gpsWatchId = navigator.geolocation.watchPosition(
+            (pos) => {
+              state.myProfile.lat = pos.coords.latitude;
+              state.myProfile.lng = pos.coords.longitude;
+              if (mapInstance) mapInstance.setView([state.myProfile.lat, state.myProfile.lng], 13);
+              renderLiveMap();
+            },
+            () => {
+              if (mapInstance) mapInstance.setView([state.myProfile.lat, state.myProfile.lng], 12);
+              showToast('Using demo Bengaluru GPS coordinates (browser GPS permission unavailable).', 'info');
+            },
+            { enableHighAccuracy: true }
+          );
+          showToast('Live GPS tracking enabled for your donor pin.', 'success');
+        } else if (mapInstance) {
+          mapInstance.setView([state.myProfile.lat, state.myProfile.lng], 12);
+        }
+      });
+
+      document.getElementById('map-contrast-btn').addEventListener('click', (e) => {
+        highContrastMap = !highContrastMap;
+        e.currentTarget.setAttribute('aria-pressed', String(highContrastMap));
+        renderLiveMap();
+        showToast(highContrastMap ? 'High-contrast map pins enabled.' : 'Standard map pins restored.', 'info');
+      });
+
+      document.getElementById('map-sim-dispatch-btn').addEventListener('click', () => {
+        const donorId = document.getElementById('track-donor-select').value;
+        const recId = document.getElementById('track-receiver-select').value;
+        const donorObj = donorId === state.myProfile.id
+          ? state.myProfile
+          : state.donors.find(d => d.id === donorId) || state.myProfile;
+        const reqObj = state.emergencies.find(r => r.id === recId) || state.emergencies[0];
+        if (donorObj && reqObj) startLiveDispatch(donorObj, reqObj);
+      });
+
+      document.getElementById('stop-dispatch-btn').addEventListener('click', () => {
+        clearDispatch();
+        showToast('Live tracking reset.', 'info');
+      });
+
+      // Init
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
